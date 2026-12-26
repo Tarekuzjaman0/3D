@@ -267,6 +267,58 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
 
   // Presets matching the exact Bengali environment switcher
   const presets = {
+    white: {
+      top: '#ffffff',
+      mid: '#ffffff',
+      bottom: '#f5f6f8',
+      fogColor: '#ffffff',
+      fogNear: 12,
+      fogFar: 28,
+      hemiSky: '#ffffff',
+      hemiGround: '#e2dfd9',
+      hemiInt: 0.92,
+      keyColor: '#fff8ee',
+      keyInt: 1.65,
+      keyPos: [3.6, 5.8, 4.4],
+      fillColor: '#e4eeff',
+      fillInt: 0.65,
+      rimColor: '#ffffff',
+      rimInt: 0.72,
+      furRimStrength: 0.45,
+      furExposure: 1.02,
+      moteOpacity: 0.0,
+      moteColor: '#ffffff',
+      showForest: false,
+      showStudioFloor: false,
+      transparent: false,
+      bodyClass: 'theme-white',
+    },
+    transparent: {
+      top: '#ffffff',
+      mid: '#ffffff',
+      bottom: '#ffffff',
+      fogColor: '#ffffff',
+      fogNear: 20,
+      fogFar: 40,
+      hemiSky: '#ffffff',
+      hemiGround: '#dcd7d0',
+      hemiInt: 0.94,
+      keyColor: '#fff7ec',
+      keyInt: 1.68,
+      keyPos: [3.6, 5.8, 4.4],
+      fillColor: '#e2ecff',
+      fillInt: 0.65,
+      rimColor: '#ffffff',
+      rimInt: 0.78,
+      furRimStrength: 0.48,
+      furExposure: 1.02,
+      moteOpacity: 0.0,
+      moteColor: '#ffffff',
+      showForest: false,
+      showStudioFloor: false,
+      transparent: true,
+      bodyClass: 'theme-transparent',
+    },
     studio: {
       top: '#f7eee2',
       mid: '#efe4d6',
@@ -289,8 +341,9 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
       moteOpacity: 0.25,
       moteColor: '#ffffff',
       showForest: false,
+      showStudioFloor: true,
+      transparent: false,
       bodyClass: 'theme-studio',
-      floorTint: '#efe4d6',
     },
     forest: {
       top: '#c4e0c8',
@@ -314,8 +367,9 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
       moteOpacity: 0.68,
       moteColor: '#f7f3be',
       showForest: true,
+      showStudioFloor: false,
+      transparent: false,
       bodyClass: 'theme-forest',
-      floorTint: '#3e5434',
     },
     sunset: {
       top: '#4e3557',
@@ -339,8 +393,9 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
       moteOpacity: 0.74,
       moteColor: '#ffd291',
       showForest: true,
+      showStudioFloor: false,
+      transparent: false,
       bodyClass: 'theme-sunset',
-      floorTint: '#4f3a2e',
     },
   };
 
@@ -350,13 +405,21 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
     const p = presets[mode] || presets.studio;
     currentMode = mode;
 
+    skyDome.visible = !p.transparent;
     skyDome.material.uniforms.uTopColor.value.set(p.top);
     skyDome.material.uniforms.uMidColor.value.set(p.mid);
     skyDome.material.uniforms.uBottomColor.value.set(p.bottom);
 
-    scene.background = new THREE.Color(p.mid);
-    scene.fog = new THREE.Fog(p.fogColor, p.fogNear, p.fogFar);
-    scene.environment = envMaps[mode];
+    if (p.transparent) {
+      scene.background = null;
+      scene.fog = null;
+      renderer.setClearAlpha(0);
+    } else {
+      scene.background = new THREE.Color(p.mid);
+      scene.fog = new THREE.Fog(p.fogColor, p.fogNear, p.fogFar);
+      renderer.setClearAlpha(1);
+    }
+    scene.environment = envMaps[mode] || envMaps.studio;
 
     hemiLight.color.set(p.hemiSky);
     hemiLight.groundColor.set(p.hemiGround);
@@ -372,14 +435,15 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
     rimLight.color.set(p.rimColor);
     rimLight.intensity = p.rimInt;
 
-    studioGroup.visible = !p.showForest;
+    studioGroup.visible = p.showStudioFloor || mode === 'white' || mode === 'transparent';
+    studioFloor.visible = p.showStudioFloor;
+    contactShadowMat.opacity = mode === 'transparent' ? 0.34 : mode === 'white' ? 0.28 : 0.56;
     forestGroup.visible = p.showForest;
     mossyFloorMat.color.set(p.showForest ? (mode === 'sunset' ? '#b38a72' : '#d2e2c8') : '#ffffff');
 
     moteMat.opacity = p.moteOpacity;
     moteMat.color.set(p.moteColor);
 
-    // Sync shell-fur shader uniforms so every strand matches scene lighting!
     sharedFurUniforms.uLightDir.value.copy(keyLight.position).normalize();
     sharedFurUniforms.uLightColor.value.set(p.keyColor);
     sharedFurUniforms.uSkyColor.value.set(p.hemiSky);
@@ -388,7 +452,7 @@ export function createEnvironmentManager({ scene, renderer, sharedFurUniforms, t
     sharedFurUniforms.uRimStrength.value = p.furRimStrength;
     sharedFurUniforms.uExposure.value = p.furExposure;
 
-    document.body.classList.remove('theme-studio', 'theme-forest', 'theme-sunset');
+    document.body.classList.remove('theme-white', 'theme-transparent', 'theme-studio', 'theme-forest', 'theme-sunset');
     document.body.classList.add(p.bodyClass);
   };
 

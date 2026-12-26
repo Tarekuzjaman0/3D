@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFurObject } from './fur.js';
 import { createHeldBamboo } from './bamboo.js';
+import { createTrophyProp, createBookProp, createGlassesProp } from './props.js';
 
 function createSculptedSphere(rx, ry, rz, segW = 36, segH = 26, deformFn = null) {
   const geo = new THREE.SphereGeometry(1, segW, segH);
@@ -471,7 +472,87 @@ export function createPandaRig({ sharedFurUniforms, textures }) {
   tonguePivot.add(tongue);
   mouthPivot.add(tonguePivot);
 
-  // --- RIGHT ARM (viewer's LEFT: waving happily, pure smooth pink palm pad + 3 toe beans!) ---
+  // --- SAD / CRYING MOUTH (for worried & cry reactions — clean inverted arch!) ---
+  const sadMouthPivot = new THREE.Group();
+  sadMouthPivot.position.set(0, -0.185, 0.548);
+  sadMouthPivot.rotation.x = 0.1;
+  sadMouthPivot.visible = false;
+  headPivot.add(sadMouthPivot);
+
+  const sadShape = new THREE.Shape();
+  sadShape.moveTo(-0.125, -0.078);
+  sadShape.quadraticCurveTo(0, 0.055, 0.125, -0.078);
+  sadShape.quadraticCurveTo(0, -0.018, -0.125, -0.078);
+  const sadGeo = new THREE.ExtrudeGeometry(sadShape, {
+    depth: 0.055,
+    bevelEnabled: true,
+    bevelSize: 0.006,
+    bevelThickness: 0.008,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  const sPos = sadGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const mx = sPos.getX(i);
+    const mz = sPos.getZ(i);
+    sPos.setZ(i, mz - mx * mx * 1.1 - 0.042);
+  }
+  sadGeo.computeVertexNormals();
+  sadMouthPivot.add(new THREE.Mesh(sadGeo, mouthInnerMat));
+
+  const sadLipCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.132, -0.082, 0.004),
+    new THREE.Vector3(-0.068, 0.006, 0.022),
+    new THREE.Vector3(0, 0.026, 0.028),
+    new THREE.Vector3(0.068, 0.006, 0.022),
+    new THREE.Vector3(0.132, -0.082, 0.004),
+  ]);
+  sadMouthPivot.add(new THREE.Mesh(new THREE.TubeGeometry(sadLipCurve, 22, 0.013, 8, false), lipMat));
+
+  const sadTongue = new THREE.Mesh(createSculptedSphere(0.068, 0.03, 0.02, 14, 10), tongueMat);
+  sadTongue.position.set(0, -0.032, 0.016);
+  sadMouthPivot.add(sadTongue);
+
+  // --- NEUTRAL CUTE "ω" MOUTH (for study & average encouraging reactions!) ---
+  const neutralMouthPivot = new THREE.Group();
+  neutralMouthPivot.position.set(0, -0.155, 0.562);
+  neutralMouthPivot.visible = false;
+  headPivot.add(neutralMouthPivot);
+
+  [-1, 1].forEach((side) => {
+    const wCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.015, 0.016),
+      new THREE.Vector3(side * 0.048, -0.022, 0.012),
+      new THREE.Vector3(side * 0.105, 0.016, -0.004),
+    ]);
+    neutralMouthPivot.add(new THREE.Mesh(new THREE.TubeGeometry(wCurve, 14, 0.012, 8, false), lipMat));
+  });
+
+  // --- ROSY CHEEK BLUSH (glows gently in love / excellent / legend!) ---
+  const blushMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#ff84a5'),
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  const blushGroup = new THREE.Group();
+  headPivot.add(blushGroup);
+  [-1, 1].forEach((side) => {
+    const bGeo = new THREE.CircleGeometry(0.078, 20);
+    bGeo.scale(1.25, 0.72, 1);
+    const blush = new THREE.Mesh(bGeo, blushMat);
+    blush.position.set(side * 0.35, -0.095, 0.448);
+    blush.rotation.set(0.18, side * 0.56, side * -0.12);
+    blushGroup.add(blush);
+  });
+
+  // --- ROUND GOLD SCHOLAR GLASSES (for Study mode!) ---
+  const glassesProp = createGlassesProp();
+  glassesProp.position.set(0, 0.008, 0.515);
+  glassesProp.visible = false;
+  headPivot.add(glassesProp);
+
+  // --- RIGHT ARM (viewer's LEFT: pure smooth pink palm pad + 3 toe beans!) ---
   const shoulderR = new THREE.Group();
   shoulderR.position.set(-0.44, 0.42, 0.06);
   hipsPivot.add(shoulderR);
@@ -555,30 +636,43 @@ export function createPandaRig({ sharedFurUniforms, textures }) {
     )
   );
 
-  // Seated cleanly OUTSIDE dark paw fur shells (z = 0.178) so ZERO dark dots speckle the pink pads!
-  const palmMatGroup = new THREE.Group();
-  palmMatGroup.position.set(0, 0.008, 0.178);
-  pawR.add(palmMatGroup);
+  // Reusable clean pink palm pad builder for both paws!
+  const addPalmPads = (targetPaw) => {
+    const palmMatGroup = new THREE.Group();
+    palmMatGroup.position.set(0, 0.008, 0.164);
+    targetPaw.add(palmMatGroup);
 
-  const mainPadGeo = createSculptedSphere(0.088, 0.072, 0.036, 18, 12);
-  const mainPad = new THREE.Mesh(mainPadGeo, pinkPadMat);
-  mainPad.position.set(0, 0.022, 0);
-  palmMatGroup.add(mainPad);
+    const mainPad = new THREE.Mesh(createSculptedSphere(0.088, 0.072, 0.036, 18, 12), pinkPadMat);
+    mainPad.position.set(0, 0.022, 0);
+    palmMatGroup.add(mainPad);
 
-  const beanSpecs = [
-    { x: -0.074, y: -0.076, r: 0.035, rz: 0.35 },
-    { x: 0.0, y: -0.098, r: 0.039, rz: 0 },
-    { x: 0.074, y: -0.076, r: 0.035, rz: -0.35 },
-  ];
-  beanSpecs.forEach(({ x, y, r, rz }) => {
-    const bGeo = createSculptedSphere(r, r * 1.12, r * 0.56, 14, 10);
-    const bean = new THREE.Mesh(bGeo, pinkPadMat);
-    bean.position.set(x, y, -0.006);
-    bean.rotation.z = rz;
-    palmMatGroup.add(bean);
-  });
+    const beanSpecs = [
+      { x: -0.074, y: -0.076, r: 0.035, rz: 0.35 },
+      { x: 0.0, y: -0.098, r: 0.039, rz: 0 },
+      { x: 0.074, y: -0.076, r: 0.035, rz: -0.35 },
+    ];
+    beanSpecs.forEach(({ x, y, r, rz }) => {
+      const bGeo = createSculptedSphere(r, r * 1.12, r * 0.56, 14, 10);
+      const bean = new THREE.Mesh(bGeo, pinkPadMat);
+      bean.position.set(x, y, -0.006);
+      bean.rotation.z = rz;
+      palmMatGroup.add(bean);
+    });
+    return palmMatGroup;
+  };
 
-  // --- LEFT ARM (viewer's RIGHT: draped gently with 3 subtle dark spots, holding bamboo!) ---
+  addPalmPads(pawR);
+
+  // Golden Trophy anchored cleanly upright in right hand (shown in 'legend'!)
+  const trophyPivot = new THREE.Group();
+  trophyPivot.position.set(0, -0.1, 0.06);
+  trophyPivot.rotation.set(0, 0, Math.PI);
+  const trophyProp = createTrophyProp();
+  trophyPivot.add(trophyProp);
+  trophyPivot.visible = false;
+  pawR.add(trophyPivot);
+
+  // --- LEFT ARM (viewer's RIGHT: draped gently with 3 subtle dark spots + pink palm pads!) ---
   const shoulderL = new THREE.Group();
   shoulderL.position.set(0.44, 0.42, 0.1);
   hipsPivot.add(shoulderL);
@@ -651,7 +745,7 @@ export function createPandaRig({ sharedFurUniforms, textures }) {
   pawL.add(
     registerFur(
       createFurObject({
-        geometry: createSculptedSphere(0.142, 0.122, 0.132, 20, 14),
+        geometry: createSculptedSphere(0.152, 0.152, 0.13, 20, 14),
         sharedUniforms: sharedFurUniforms,
         shells: 9,
         furLength: 0.044,
@@ -662,22 +756,37 @@ export function createPandaRig({ sharedFurUniforms, textures }) {
     )
   );
 
-  // Cute wrapped panda thumb/paw fold visually cradling the bamboo stalk!
+  // Cute matching pink pads on left paw too (visible when clapping / crying / cheering!)
+  const palmL = addPalmPads(pawL);
+  palmL.scale.setScalar(0.9);
+
+  // Cute wrapped panda thumb/paw fold visually cradling the bamboo stalk (shown only with bamboo!)
   const gripCurl = new THREE.Mesh(
     createSculptedSphere(0.088, 0.048, 0.058, 14, 10),
     lidMat
   );
   gripCurl.position.set(-0.02, -0.015, 0.21);
   gripCurl.rotation.x = 0.45;
+  gripCurl.visible = false;
   pawL.add(gripCurl);
 
-  // Bamboo positioned CLEANLY forward outside the plump curved belly fur (ZERO clipped stalk or floating leaves!)
+  // Bamboo prop (hidden by default so reaction stickers stay clean; shown in 'bamboo' mood!)
   const bambooPivot = new THREE.Group();
   bambooPivot.position.set(-0.04, -0.035, 0.215);
   bambooPivot.rotation.set(0.08, 0.12, 0.34);
+  bambooPivot.visible = false;
   const heldBamboo = createHeldBamboo(textures.bamboo, textures.bambooLeaf);
   bambooPivot.add(heldBamboo);
   pawL.add(bambooPivot);
+
+  // Open Textbook prop anchored cleanly on torso front (shown in 'study' & 'average'!)
+  const bookPivot = new THREE.Group();
+  bookPivot.position.set(0, 0.14, 0.72);
+  bookPivot.rotation.set(0.45, 0, 0);
+  bookPivot.visible = false;
+  const bookProp = createBookProp();
+  bookPivot.add(bookProp);
+  hipsPivot.add(bookPivot);
 
   // --- LEGS & BROAD PLANTED FEET ---
   const createLeg = (side) => {
@@ -773,15 +882,23 @@ export function createPandaRig({ sharedFurUniforms, textures }) {
       browR,
       browL,
       mouthPivot,
+      sadMouthPivot,
+      neutralMouthPivot,
+      blushMat,
+      glassesProp,
       tonguePivot,
       noseGroup,
       shoulderR,
       elbowR,
       pawR,
+      trophyPivot,
       shoulderL,
       elbowL,
       pawL,
+      palmL,
+      gripCurl,
       bambooPivot,
+      bookPivot,
       legR,
       legL,
     },

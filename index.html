@@ -3,68 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>জীবন্ত ৩ডি পান্ডা — Interactive 3D Panda</title>
-  <meta name="description" content="হাই কোয়ালিটি জীবন্ত ৩ডি পান্ডা মডেল — নড়াচড়া, ফার টেক্সচার, বাঁশবন ও ইন্টারঅ্যাক্টিভ অ্যানিমেশন সহ।" />
+  <title>পান্ডা ৩ডি রিঅ্যাকশন স্টুডিও — Exam Score GIF Maker</title>
+  <meta name="description" content="স্টুডেন্টদের পরীক্ষার রেজাল্ট অনুযায়ী জীবন্ত ৩ডি পান্ডা রিঅ্যাকশন ও অ্যানিমেটেড GIF / PNG স্টিকার স্টুডিও।" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='18' cy='18' r='10' fill='%231e2736'/%3E%3Ccircle cx='46' cy='18' r='10' fill='%231e2736'/%3E%3Ccircle cx='32' cy='34' r='22' fill='%23f5f0f4'/%3E%3Cellipse cx='23' cy='31' rx='6' ry='7' fill='%231e2736'/%3E%3Cellipse cx='41' cy='31' rx='6' ry='7' fill='%231e2736'/%3E%3Ccircle cx='23' cy='31' r='2.5' fill='%238c252c'/%3E%3Ccircle cx='41' cy='31' r='2.5' fill='%238c252c'/%3E%3Cellipse cx='32' cy='40' rx='4' ry='2.5' fill='%231e2736'/%3E%3C/svg%3E" />
 </head>
-<body>
+<body class="theme-studio">
   <div id="app">
-    <canvas id="scene-canvas" aria-label="ইন্টারেক্টিভ ৩ডি পান্ডা মডেল"></canvas>
+    <canvas id="scene-canvas" aria-label="ইন্টারেক্টিভ ৩ডি পান্ডা রিঅ্যাকশন স্টুডিও"></canvas>
 
-    <!-- Ultra-clean compact top bar -->
+    <!-- Compact top bar: Score Badge + Export GIF/PNG + Background -->
     <header class="hud-top">
       <div class="brand-badge">
-        <h1>জীবন্ত ৩ডি পান্ডা</h1>
-        <p id="status-text">পান্ডার ওপর ক্লিক করুন</p>
+        <span id="score-pill" class="score-pill tier-legend">৯৫%</span>
+        <div class="brand-copy">
+          <h1>পান্ডা রিঅ্যাকশন স্টুডিও</h1>
+          <p id="status-text">অসাধারণ! তুমি চ্যাম্পিয়ন!</p>
+        </div>
       </div>
 
-      <div class="top-controls" role="toolbar" aria-label="পরিবেশ ও ক্যামেরা">
-        <div class="pill-group" id="env-group" role="group" aria-label="পরিবেশ নির্বাচন">
+      <div class="top-controls" role="toolbar" aria-label="ব্যাকগ্রাউন্ড ও এক্সপোর্ট">
+        <div class="pill-group" id="env-group" role="group" aria-label="ব্যাকগ্রাউন্ড নির্বাচন">
           <button type="button" class="pill-btn active" data-env="studio">স্টুডিও</button>
+          <button type="button" class="pill-btn" data-env="white">সাদা</button>
+          <button type="button" class="pill-btn" data-env="transparent">স্বচ্ছ</button>
           <button type="button" class="pill-btn" data-env="forest">বাঁশবন</button>
-          <button type="button" class="pill-btn" data-env="sunset">গোধূলি</button>
         </div>
 
-        <button type="button" id="btn-autorotate" class="icon-btn" title="অটো রোটেট চালু/বন্ধ" aria-pressed="false">
+        <button type="button" id="btn-export-gif" class="export-btn" title="অ্যানিমেটেড GIF ডাউনলোড করুন">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>GIF</span>
+        </button>
+
+        <button type="button" id="btn-export-png" class="icon-btn" title="PNG স্টিকার ডাউনলোড করুন">
+          <span>PNG</span>
+        </button>
+
+        <button type="button" id="btn-autorotate" class="icon-btn" title="অটো রোটেট" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
             <path d="M21 3v5h-5" />
-          </svg>
-          <span class="btn-label">৩৬০°</span>
-        </button>
-
-        <button type="button" id="btn-reset-cam" class="icon-btn" title="ক্যামেরা রিসেট করুন" aria-label="রিসেট">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- Compact single-row floating dock -->
-    <nav class="hud-bottom" aria-label="অ্যানিমেশন ও ভিউ কন্ট্রোল">
-      <div class="dock-scroll" id="anim-group" role="group" aria-label="পান্ডার মুড">
-        <button type="button" class="dock-btn active" data-anim="wave">হ্যালো</button>
-        <button type="button" class="dock-btn" data-anim="happy">খুশি</button>
-        <button type="button" class="dock-btn" data-anim="munch">বাঁশ খাওয়া</button>
-        <button type="button" class="dock-btn" data-anim="curious">তাকানো</button>
-        <button type="button" class="dock-btn" data-anim="sleep">ঘুম</button>
+    <!-- Bottom dock: Live Exam Score Simulator + 9 Chorcha-style Reaction Moods -->
+    <nav class="hud-bottom" aria-label="মার্কস স্লাইডার ও রিঅ্যাকশন নির্বাচন">
+      <div class="score-bar">
+        <label for="score-slider" class="score-label">পরীক্ষার মার্কস</label>
+        <input id="score-slider" type="range" min="0" max="100" value="95" step="1" aria-label="পরীক্ষার মার্কস শতাংশ" />
+        <span id="score-readout" class="score-readout">৯৫%</span>
       </div>
 
-      <div class="dock-divider" aria-hidden="true"></div>
-
-      <div class="dock-views" id="view-group" role="group" aria-label="ক্যামেরা ভিউ">
-        <button type="button" class="view-btn active" data-view="front">সামনে</button>
-        <button type="button" class="view-btn" data-view="closeup">মুখ</button>
-        <button type="button" class="view-btn" data-view="side">পাশ</button>
-        <button type="button" class="view-btn" data-view="back">পিছনে</button>
+      <div class="dock-scroll" id="anim-group" role="group" aria-label="পান্ডার রিঅ্যাকশন">
+        <button type="button" class="dock-btn active" data-anim="legend">সেরা</button>
+        <button type="button" class="dock-btn" data-anim="excellent">খুশি</button>
+        <button type="button" class="dock-btn" data-anim="good">ভালো</button>
+        <button type="button" class="dock-btn" data-anim="average">চেষ্টা</button>
+        <button type="button" class="dock-btn" data-anim="worried">চিন্তিত</button>
+        <button type="button" class="dock-btn" data-anim="cry">কান্না</button>
+        <button type="button" class="dock-btn" data-anim="love">ভালোবাসা</button>
+        <button type="button" class="dock-btn" data-anim="study">পড়াশোনা</button>
+        <button type="button" class="dock-btn" data-anim="bamboo">বাঁশ</button>
       </div>
     </nav>
 
+    <!-- Export Progress Toast -->
+    <div id="export-toast" class="export-toast hidden" role="status" aria-live="polite">
+      <span id="export-toast-text">GIF তৈরি হচ্ছে… ০%</span>
+      <div class="progress-track">
+        <div id="export-progress-fill" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <!-- Loading veil -->
     <div id="loader" class="loader" aria-live="polite">
       <div class="loader-ring"></div>
-      <span>পান্ডা তৈরি হচ্ছে…</span>
+      <span>পান্ডা স্টুডিও লোড হচ্ছে…</span>
     </div>
   </div>
 

@@ -5,58 +5,50 @@ function damp(current, target, lambda, dt) {
 }
 
 /**
- * Lifelike hierarchical animation engine with:
- * - Natural chest/belly breathing & weight shift
- * - Asymmetric blinking & occasional double-blink
- * - Ear twitches & bamboo twig spring sway
- * - Cursor/touch gaze tracking (head + glossy pupils!)
- * - 5 smooth crossfading character states: wave, happy, munch, curious, sleep
- * - Poke/pet happy reaction burst
+ * Full 9-reaction Chorcha-style student motivation animation engine!
+ * Supports seamless live playback AND deterministic frame stepping for GIF export!
  */
-export function createPandaAnimator({ panda, sharedFurUniforms }) {
+export function createPandaAnimator({ panda, sharedFurUniforms, fxManager }) {
   const j = panda.joints;
   const twigs = panda.heldBamboo.userData.animatedTwigs || [];
 
-  let mode = 'wave';
+  let mode = 'legend';
   let elapsed = 0;
   let pokeTimer = 0;
 
-  // Cursor normalized coordinates (-1..1) for smooth gaze tracking
   const pointerTarget = { x: 0, y: 0 };
   const pointerSmoothed = { x: 0, y: 0 };
 
-  // Blink state machine
   let blinkTimer = 2.4;
   let blinkProgress = 0;
   let isBlinking = false;
   let doubleBlinkQueued = false;
 
-  // Ear twitch state
   let twitchTimer = 3.2;
   let twitchSide = 1;
   let twitchTime = 0;
 
-  // Target pose struct smoothly damped every frame
   const cur = {
     hipsY: 0.72,
     hipsRotX: 0,
-    hipsRotY: -0.1,
+    hipsRotY: 0,
     hipsRotZ: 0,
     torsoScaleX: 1,
     torsoScaleY: 1,
     torsoScaleZ: 1,
-    headRotX: 0.03,
-    headRotY: 0.1,
-    headRotZ: 0.05,
-    shRX: -0.22, shRY: 0.06, shRZ: -1.05,
-    elRX: -0.12, elRY: 0.04, elRZ: -1.05,
-    pawRX: 0.0, pawRY: 0.0, pawRZ: 0.08,
-    shLX: -0.46, shLY: -0.14, shLZ: 0.22,
-    elLX: -0.48, elLY: 0.06, elLZ: -0.44,
-    pawLX: 0.05, pawLY: 0.16, pawLZ: -0.18,
+    headRotX: 0,
+    headRotY: 0,
+    headRotZ: 0,
+    shRX: -0.25, shRY: 0.08, shRZ: -2.05,
+    elRX: -0.1, elRY: 0.04, elRZ: -0.55,
+    pawRX: 0.0, pawRY: 0.0, pawRZ: 0.0,
+    shLX: -0.25, shLY: -0.08, shLZ: 2.05,
+    elLX: -0.1, elLY: -0.04, elLZ: 0.55,
+    pawLX: 0.0, pawLY: 0.0, pawLZ: 0.0,
     bambooRotX: 0.08, bambooRotY: 0.12, bambooRotZ: 0.34,
     mouthScaleY: 1,
     mouthScaleX: 1,
+    sadMouthScaleY: 1,
     tongueY: 0,
     eyeScaleOpen: 1,
     browLY: 0, browRY: 0,
@@ -64,6 +56,23 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
     legScaleY: 1,
     tailRotX: 0, tailRotY: 0,
     noseScaleY: 1,
+    blushOpacity: 0,
+  };
+
+  const applyPropVisibility = () => {
+    j.trophyPivot.visible = mode === 'legend';
+    j.bookPivot.visible = mode === 'study' || mode === 'average';
+    j.glassesProp.visible = mode === 'study';
+    j.bambooPivot.visible = mode === 'bamboo';
+    j.gripCurl.visible = mode === 'bamboo';
+    // Hide left pink pad while bamboo grip curl is shown so paws never clash!
+    j.palmL.visible = mode !== 'bamboo';
+
+    const showSad = mode === 'cry' || mode === 'worried';
+    const showNeutral = mode === 'study' || mode === 'average';
+    j.mouthPivot.visible = !showSad && !showNeutral;
+    j.sadMouthPivot.visible = showSad;
+    j.neutralMouthPivot.visible = showNeutral;
   };
 
   const setPointer = (nx, ny) => {
@@ -73,29 +82,32 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
 
   const setMode = (nextMode) => {
     mode = nextMode;
+    applyPropVisibility();
   };
 
   const triggerPoke = () => {
-    pokeTimer = 1.05;
+    pokeTimer = 0.95;
     isBlinking = true;
     blinkProgress = 0;
   };
 
+  // Initialize default props cleanly
+  applyPropVisibility();
+
   const update = (dtRaw) => {
-    const dt = Math.min(dtRaw, 0.05);
+    const dt = Math.min(dtRaw, 0.085);
     elapsed += dt;
     sharedFurUniforms.uTime.value = elapsed;
 
-    // Smooth cursor gaze tracking
     pointerSmoothed.x = damp(pointerSmoothed.x, pointerTarget.x, 4.5, dt);
     pointerSmoothed.y = damp(pointerSmoothed.y, pointerTarget.y, 4.5, dt);
 
-    // Update blink timing
+    // Natural blink scheduling
     blinkTimer -= dt;
-    if (blinkTimer <= 0 && !isBlinking && mode !== 'sleep') {
+    if (blinkTimer <= 0 && !isBlinking && mode !== 'cry') {
       isBlinking = true;
       blinkProgress = 0;
-      doubleBlinkQueued = Math.random() < 0.28;
+      doubleBlinkQueued = Math.random() < 0.25;
       blinkTimer = 2.6 + Math.random() * 2.8;
     }
 
@@ -126,35 +138,36 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
     let earTwitchR = 0;
     if (twitchTime > 0) {
       twitchTime = Math.max(0, twitchTime - dt);
-      const pulse = Math.sin((1 - twitchTime / 0.36) * Math.PI * 3) * (twitchTime / 0.36) * 0.22;
+      const pulse = Math.sin((1 - twitchTime / 0.36) * Math.PI * 3) * (twitchTime / 0.36) * 0.2;
       if (twitchSide > 0) earTwitchL = pulse;
       else earTwitchR = pulse;
     }
 
-    const breathSpeed = mode === 'sleep' ? 1.15 : mode === 'happy' ? 2.45 : 1.75;
+    const breathSpeed = mode === 'cry' ? 3.2 : mode === 'legend' || mode === 'excellent' ? 2.6 : 1.75;
     const breath = Math.sin(elapsed * breathSpeed);
-    const breathAmp = mode === 'sleep' ? 0.042 : 0.024;
+    const breathAmp = mode === 'cry' ? 0.036 : 0.024;
 
     const t = {
       hipsY: 0.72 + breath * 0.014,
-      hipsRotX: breath * 0.022,
-      hipsRotY: -0.1 + Math.sin(elapsed * 0.75) * 0.045,
-      hipsRotZ: Math.sin(elapsed * 0.65) * 0.022,
-      torsoScaleX: 1 + breath * breathAmp * 0.65,
-      torsoScaleY: 1 + breath * breathAmp * 0.55,
-      torsoScaleZ: 1 + breath * breathAmp * 1.15,
-      headRotX: 0.03 + breath * 0.018 - pointerSmoothed.y * 0.14,
-      headRotY: 0.1 + pointerSmoothed.x * 0.24,
-      headRotZ: 0.05 + Math.sin(elapsed * 0.9) * 0.03,
+      hipsRotX: breath * 0.02,
+      hipsRotY: Math.sin(elapsed * 0.7) * 0.04,
+      hipsRotZ: Math.sin(elapsed * 0.65) * 0.02,
+      torsoScaleX: 1 + breath * breathAmp * 0.6,
+      torsoScaleY: 1 + breath * breathAmp * 0.5,
+      torsoScaleZ: 1 + breath * breathAmp * 1.1,
+      headRotX: 0.02 + breath * 0.015 - pointerSmoothed.y * 0.12,
+      headRotY: pointerSmoothed.x * 0.2,
+      headRotZ: Math.sin(elapsed * 0.9) * 0.03,
       shRX: -0.22, shRY: 0.06, shRZ: -1.05,
       elRX: -0.12, elRY: 0.04, elRZ: -1.05,
       pawRX: 0.0, pawRY: 0.0, pawRZ: 0.08,
-      shLX: -0.46, shLY: -0.14, shLZ: 0.22,
-      elLX: -0.48, elLY: 0.06, elLZ: -0.44,
-      pawLX: 0.05, pawLY: 0.16, pawLZ: -0.18,
+      shLX: -0.22, shLY: -0.06, shLZ: 0.32,
+      elLX: -0.16, elLY: 0.0, elLZ: 0.25,
+      pawLX: 0.0, pawLY: 0.0, pawLZ: 0.0,
       bambooRotX: 0.08, bambooRotY: 0.12, bambooRotZ: 0.34,
       mouthScaleY: 1.0 + breath * 0.04,
       mouthScaleX: 1.0,
+      sadMouthScaleY: 1.0,
       tongueY: Math.sin(elapsed * breathSpeed) * 0.004,
       eyeScaleOpen: 1.0,
       browLY: 0, browRY: 0,
@@ -162,139 +175,231 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
       legScaleY: 1.0,
       tailRotX: Math.sin(elapsed * 1.8) * 0.06,
       tailRotY: Math.cos(elapsed * 1.4) * 0.08,
-      noseScaleY: 1.0 + breath * 0.025,
+      noseScaleY: 1.0 + breath * 0.02,
+      blushOpacity: 0.0,
     };
 
-    if (mode === 'wave') {
+    let earDroop = 0;
+
+    if (mode === 'legend') {
+      // 90-100%: Champion victory jumping with GOLDEN TROPHY & CONFETTI!
+      const jump = Math.abs(Math.sin(elapsed * Math.PI * 2.0));
+      const sway = Math.sin(elapsed * Math.PI * 1.0);
+      t.hipsY = 0.72 + jump * 0.145;
+      t.legScaleY = 0.96 + jump * 0.14;
+      t.hipsRotZ = sway * 0.1;
+      t.hipsRotY = sway * 0.14;
+      t.headRotX = -0.05 + jump * 0.06;
+      t.headRotZ = -sway * 0.12;
+      // Right arm holds golden trophy HIGH skyward!
+      t.shRX = -0.18;
+      t.shRZ = -2.28 + Math.sin(elapsed * Math.PI * 2.0) * 0.12;
+      t.elRX = -0.08;
+      t.elRZ = -0.82 + Math.sin(elapsed * Math.PI * 2.0) * 0.08;
+      t.pawRZ = -0.04;
+      // Left arm cheers sky-high!
+      t.shLX = -0.22;
+      t.shLZ = 2.15 + sway * 0.18;
+      t.elLX = -0.08;
+      t.elLZ = 0.65 + Math.cos(elapsed * Math.PI * 2.0) * 0.18;
+      t.mouthScaleY = 1.2 + jump * 0.14;
+      t.mouthScaleX = 1.1;
+      t.eyeScaleOpen = 1.0;
+      t.browLY = 0.032 + jump * 0.015;
+      t.browRY = 0.032 + jump * 0.015;
+      t.blushOpacity = 0.42;
+      t.tailRotY = Math.sin(elapsed * Math.PI * 4.0) * 0.28;
+    } else if (mode === 'excellent') {
+      // 75-89%: Joyful bouncing + CLAPPING both paws together in front of chest!
+      const bounce = Math.abs(Math.sin(elapsed * Math.PI * 2.0));
+      const clap = Math.sin(elapsed * Math.PI * 4.0);
+      const sway = Math.sin(elapsed * Math.PI * 1.0);
+      t.hipsY = 0.71 + bounce * 0.09;
+      t.legScaleY = 0.96 + bounce * 0.09;
+      t.hipsRotZ = sway * 0.08;
+      t.headRotZ = -sway * 0.1;
+      t.headRotX = -0.02 + bounce * 0.04;
+      // Both arms swing inward rhythmically to clap!
+      t.shRX = -1.15;
+      t.shRY = -0.18;
+      t.shRZ = -0.45 + clap * 0.16;
+      t.elRX = -0.25;
+      t.elRZ = -0.68 + clap * 0.22;
+      t.pawRY = 0.25;
+
+      t.shLX = -1.15;
+      t.shLY = 0.18;
+      t.shLZ = 0.45 - clap * 0.16;
+      t.elLX = -0.25;
+      t.elLZ = 0.68 - clap * 0.22;
+      t.pawLY = -0.25;
+
+      t.mouthScaleY = 1.12 + bounce * 0.1;
+      t.mouthScaleX = 1.06;
+      t.eyeScaleOpen = 0.94;
+      t.browLY = 0.024 + bounce * 0.01;
+      t.browRY = 0.024 + bounce * 0.01;
+      t.blushOpacity = 0.36;
+      t.tailRotY = Math.sin(elapsed * Math.PI * 3.0) * 0.22;
+    } else if (mode === 'good') {
+      // 60-74%: Friendly encouraging wave + approving nod!
+      const wave = Math.sin(elapsed * Math.PI * 2.0);
+      t.hipsRotY = -0.06 + Math.sin(elapsed * Math.PI * 0.5) * 0.06;
+      t.headRotX = 0.04 + Math.sin(elapsed * Math.PI * 1.0) * 0.06;
+      t.headRotZ = 0.08 + Math.sin(elapsed * Math.PI * 0.5) * 0.04;
+      t.shRX = -0.22;
+      t.shRZ = -1.08 + wave * 0.06;
+      t.elRX = -0.1;
+      t.elRZ = -1.02 + wave * 0.24;
+      t.pawRZ = 0.08 + wave * 0.22;
+      t.shLX = -0.16;
+      t.shLZ = 0.26;
+      t.elLZ = 0.18;
+      t.browLY = 0.015;
+      t.browRY = 0.015;
+      t.blushOpacity = 0.24;
+    } else if (mode === 'average') {
+      // 45-59%: "Keep trying!" — gentle encouraging head tilt, cradling open book & glowing idea bulb!
+      const nod = Math.sin(elapsed * Math.PI * 1.0);
+      t.hipsRotZ = Math.sin(elapsed * Math.PI * 0.5) * 0.04;
+      t.headRotZ = 0.16 * Math.sin(elapsed * Math.PI * 0.5);
+      t.headRotX = 0.08 + nod * 0.04;
+      t.shRX = -0.96;
+      t.shRZ = -0.02;
+      t.elRX = -0.42;
+      t.elRZ = -0.58;
+      t.shLX = -0.96;
+      t.shLZ = 0.02;
+      t.elLX = -0.42;
+      t.elLZ = 0.58;
+      t.browLY = 0.022;
+      t.browRY = 0.004;
+      t.browLR = -0.1;
+      t.browRR = 0.1;
+      t.eyeScaleOpen = 1.02;
+    } else if (mode === 'worried') {
+      // 30-44%: Slumped shoulders, pouty frown, worried tilted brows, sliding sweat drop!
+      const sway = Math.sin(elapsed * Math.PI * 1.0);
+      t.hipsY = 0.695 + breath * 0.01;
+      t.hipsRotX = 0.08;
+      t.hipsRotZ = sway * 0.045;
+      t.headRotX = 0.2 + Math.sin(elapsed * Math.PI * 0.5) * 0.04;
+      t.headRotZ = sway * 0.08;
+      t.shRX = -0.35;
+      t.shRZ = -0.22;
+      t.elRX = -0.25;
+      t.elRZ = -0.18;
+      t.shLX = -0.35;
+      t.shLZ = 0.22;
+      t.elLX = -0.25;
+      t.elLZ = 0.18;
+      t.browLY = 0.012;
+      t.browRY = 0.012;
+      t.browLR = 0.36;
+      t.browRR = -0.36;
+      t.sadMouthScaleY = 0.68 + Math.sin(elapsed * Math.PI * 1.0) * 0.08;
+      t.eyeScaleOpen = 0.86;
+      earDroop = 0.26;
+    } else if (mode === 'cry') {
+      // 0-29%: Expressive adorable CRYING with eye-wiping paws, tighter squint & twin 3D tear streams!
+      const sob = Math.sin(elapsed * Math.PI * 4.0);
+      const sway = Math.sin(elapsed * Math.PI * 1.0);
+      t.hipsY = 0.69 + Math.abs(sob) * 0.024;
+      t.hipsRotX = 0.1 + sob * 0.025;
+      t.hipsRotZ = sway * 0.075;
+      t.headRotX = 0.16 + sob * 0.055;
+      t.headRotZ = sway * 0.12;
+      // Both paws brought right up beside eyes wiping away tears!
+      t.shRX = -1.32;
+      t.shRZ = -0.58;
+      t.elRX = -0.62 + sob * 0.1;
+      t.elRZ = -1.38 + sob * 0.12;
+      t.shLX = -1.32;
+      t.shLZ = 0.58;
+      t.elLX = -0.62 - sob * 0.1;
+      t.elLZ = 1.38 - sob * 0.12;
+      t.browLY = 0.025;
+      t.browRY = 0.025;
+      t.browLR = 0.48;
+      t.browRR = -0.48;
+      t.sadMouthScaleY = 1.16 + Math.abs(sob) * 0.24;
+      t.eyeScaleOpen = 0.24 + Math.abs(sob) * 0.06;
+      earDroop = 0.44 + Math.abs(sob) * 0.06;
+    } else if (mode === 'love') {
+      // Bonus / Streak: Shy happy wiggle with hands pressed near cheeks + floating 3D pink hearts!
+      const sway = Math.sin(elapsed * Math.PI * 2.0);
+      const bounce = Math.abs(Math.sin(elapsed * Math.PI * 2.0));
+      t.hipsY = 0.72 + bounce * 0.055;
+      t.hipsRotZ = sway * 0.09;
+      t.headRotZ = sway * 0.14;
+      t.headRotX = -0.02 + bounce * 0.04;
+      t.shRX = -1.08;
+      t.shRZ = -0.56;
+      t.elRX = -0.42;
+      t.elRZ = -1.12 + Math.sin(elapsed * Math.PI * 2.0) * 0.08;
+      t.shLX = -1.08;
+      t.shLZ = 0.56;
+      t.elLX = -0.42;
+      t.elLZ = 1.12 - Math.sin(elapsed * Math.PI * 2.0) * 0.08;
+      t.mouthScaleY = 1.12 + bounce * 0.08;
+      t.blushOpacity = 0.68 + bounce * 0.12;
+      t.browLY = 0.02;
+      t.browRY = 0.02;
+      t.tailRotY = Math.sin(elapsed * Math.PI * 3.0) * 0.24;
+    } else if (mode === 'study') {
+      // Reminder: Focused cute scholar panda wearing glasses & cradling open textbook!
+      const read = Math.sin(elapsed * Math.PI * 1.0);
+      t.hipsRotY = -0.04;
+      t.headRotX = 0.18 + read * 0.04;
+      t.headRotY = Math.sin(elapsed * Math.PI * 0.5) * 0.18;
+      t.headRotZ = Math.sin(elapsed * Math.PI * 0.5) * 0.05;
+      t.shRX = -0.98;
+      t.shRZ = -0.02;
+      t.elRX = -0.44;
+      t.elRZ = -0.62;
+      t.shLX = -0.98;
+      t.shLZ = 0.02;
+      t.elLX = -0.44;
+      t.elLZ = 0.62;
+      t.browLY = 0.008;
+      t.browRY = 0.008;
+      t.eyeScaleOpen = 0.96;
+    } else if (mode === 'bamboo') {
+      // Original beloved waving mascot holding bamboo!
       const wave = Math.sin(elapsed * 4.4);
-      const waveSlow = Math.sin(elapsed * 2.2);
-      t.shRZ = -1.06 + waveSlow * 0.06;
+      t.hipsRotY = -0.1;
+      t.headRotY = 0.1 + pointerSmoothed.x * 0.16;
+      t.shRX = -0.22;
+      t.shRZ = -1.06 + Math.sin(elapsed * 2.2) * 0.06;
+      t.elRX = -0.12;
       t.elRZ = -1.05 + wave * 0.22;
       t.pawRZ = 0.08 + wave * 0.2;
-      t.shLZ = 0.22 + Math.sin(elapsed * 1.1) * 0.03;
-      t.bambooRotZ = 0.34 + Math.sin(elapsed * 1.1 + 0.5) * 0.035;
-      t.browLY = 0.01 + Math.max(0, waveSlow) * 0.01;
-      t.browRY = 0.01 + Math.max(0, waveSlow) * 0.01;
-    } else if (mode === 'happy') {
-      const bounce = Math.abs(Math.sin(elapsed * 5.2));
-      const sway = Math.sin(elapsed * 2.6);
-      t.hipsY = 0.7 + bounce * 0.085;
-      t.hipsRotZ = sway * 0.1;
-      t.hipsRotY = -0.05 + Math.sin(elapsed * 2.6) * 0.16;
-      t.legScaleY = 0.96 + bounce * 0.08;
-      t.headRotZ = -sway * 0.14;
-      t.headRotX = -0.05 + bounce * 0.08;
-      t.shRX = -0.25;
-      t.shRZ = -1.28 + Math.sin(elapsed * 5.2) * 0.14;
-      t.elRX = -0.14;
-      t.elRZ = -0.86 + Math.sin(elapsed * 10.4) * 0.24;
-      t.pawRZ = Math.sin(elapsed * 10.4) * 0.24;
-      t.shLZ = 0.36 + sway * 0.12;
-      t.elLZ = -0.56 - bounce * 0.12;
-      t.bambooRotZ = 0.4 + sway * 0.14;
-      t.mouthScaleY = 1.15 + bounce * 0.1;
-      t.mouthScaleX = 1.08;
-      t.eyeScaleOpen = 0.96;
-      t.browLY = 0.025 + bounce * 0.012;
-      t.browRY = 0.025 + bounce * 0.012;
-      t.tailRotY = Math.sin(elapsed * 9.0) * 0.26;
-    } else if (mode === 'munch') {
-      const chew = Math.sin(elapsed * 6.8);
-      const nod = Math.sin(elapsed * 3.4);
-      t.hipsRotY = 0.06;
-      t.headRotX = 0.12 + nod * 0.04;
-      t.headRotY = 0.16 + Math.sin(elapsed * 1.4) * 0.06;
-      t.headRotZ = -0.06 + nod * 0.03;
-      t.shLX = -1.26 + Math.sin(elapsed * 3.4) * 0.05;
-      t.shLY = -0.2;
-      t.shLZ = 0.12;
-      t.elLX = -0.58;
-      t.elLZ = -0.78;
-      t.pawLX = 0.12;
-      t.pawLZ = -0.22;
-      t.bambooRotX = 0.36;
-      t.bambooRotY = -0.36;
-      t.bambooRotZ = 0.3 + chew * 0.04;
-      t.shRX = -0.18;
-      t.shRZ = -0.68;
-      t.elRX = -0.08;
-      t.elRZ = -0.88;
-      t.mouthScaleY = 0.78 + Math.abs(chew) * 0.32;
-      t.mouthScaleX = 1.04 - Math.abs(chew) * 0.06;
-      t.tongueY = chew * 0.008;
-      t.eyeScaleOpen = 0.94;
-      t.noseScaleY = 1.0 + Math.abs(chew) * 0.12;
-      t.browLY = 0.006;
-      t.browRY = 0.006;
-      t.browLR = 0.08;
-      t.browRR = -0.08;
-    } else if (mode === 'curious') {
-      const lookCycle = Math.sin(elapsed * 0.95);
-      t.headRotZ = 0.24 * Math.sin(elapsed * 0.72);
-      t.headRotY = lookCycle * 0.4 + pointerSmoothed.x * 0.15;
-      t.headRotX = -0.06 + Math.sin(elapsed * 1.4) * 0.08;
-      t.hipsRotZ = Math.sin(elapsed * 0.72) * 0.06;
-      t.hipsRotY = lookCycle * 0.16;
-      t.shRX = -0.2;
-      t.shRZ = -0.86 + Math.sin(elapsed * 1.5) * 0.08;
-      t.elRX = -0.1;
-      t.elRZ = -0.82;
-      t.mouthScaleY = 0.85;
-      t.mouthScaleX = 0.92;
-      t.browLY = 0.036;
-      t.browRY = -0.008;
-      t.browLR = -0.14;
-      t.browRR = 0.16;
-      t.eyeScaleOpen = 1.04;
-    } else if (mode === 'sleep') {
-      const doze = Math.sin(elapsed * 0.75);
-      t.hipsY = 0.69 + breath * 0.016;
-      t.hipsRotX = 0.08 + breath * 0.03;
-      t.hipsRotZ = Math.sin(elapsed * 0.42) * 0.04;
-      t.headRotX = 0.22 + Math.max(0, doze) * 0.08;
-      t.headRotY = 0.04;
-      t.headRotZ = 0.14 + Math.sin(elapsed * 0.4) * 0.04;
-      t.shRX = -0.12;
-      t.shRZ = -0.35;
-      t.elRX = -0.1;
-      t.elRZ = -0.28;
-      t.shLX = -0.34;
-      t.shLZ = 0.16;
-      t.elLZ = -0.38;
-      t.bambooRotZ = 0.22;
-      t.eyeScaleOpen = 0.02;
-      t.mouthScaleY = 0.48 + breath * 0.06;
-      t.mouthScaleX = 0.82;
-      t.browLY = -0.015;
-      t.browRY = -0.015;
-      t.browLR = 0.16;
-      t.browRR = -0.16;
+      t.shLX = -0.46; t.shLY = -0.14; t.shLZ = 0.22;
+      t.elLX = -0.48; t.elLY = 0.06; t.elLZ = -0.44;
+      t.pawLX = 0.05; t.pawLY = 0.16; t.pawLZ = -0.18;
+      t.bambooRotX = 0.08; t.bambooRotY = 0.12; t.bambooRotZ = 0.34 + Math.sin(elapsed * 1.1) * 0.035;
     }
 
-    // Add playful reaction when clicked / poked!
+    // Playful poke reaction
     let pokeWaveBoost = 0;
     if (pokeTimer > 0) {
       pokeTimer = Math.max(0, pokeTimer - dt);
-      const p = Math.sin((1 - pokeTimer / 1.05) * Math.PI);
-      const wiggle = Math.sin(elapsed * 22.0) * (pokeTimer / 1.05);
-      t.hipsY += p * 0.075;
+      const p = Math.sin((1 - pokeTimer / 0.95) * Math.PI);
+      const wiggle = Math.sin(elapsed * 22.0) * (pokeTimer / 0.95);
+      t.hipsY += p * 0.08;
       t.headRotZ += wiggle * 0.12;
-      t.browLY += p * 0.048;
-      t.browRY += p * 0.048;
-      t.mouthScaleY += p * 0.22;
-      t.shRZ -= p * 0.28;
-      pokeWaveBoost = wiggle * 0.35;
-      earTwitchL += wiggle * 0.2;
-      earTwitchR -= wiggle * 0.2;
+      t.browLY += p * 0.04;
+      t.browRY += p * 0.04;
+      pokeWaveBoost = wiggle * 0.25;
+      earTwitchL += wiggle * 0.18;
+      earTwitchR -= wiggle * 0.18;
     }
 
-    // Apply smooth exponential damping across all joints
-    const k = 7.2;
+    const k = 7.6;
     for (const key of Object.keys(t)) {
       cur[key] = damp(cur[key], t[key], k, dt);
     }
 
-    // Commit to 3D rig hierarchy
     j.hipsPivot.position.y = cur.hipsY;
     j.hipsPivot.rotation.set(cur.hipsRotX, cur.hipsRotY, cur.hipsRotZ);
 
@@ -304,10 +409,9 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
 
     j.headPivot.rotation.set(cur.headRotX, cur.headRotY, cur.headRotZ);
 
-    // Subtle natural ear bounce following hips/head motion
     const earLag = Math.sin(elapsed * 2.2 - 0.5) * 0.03;
-    j.earR.rotation.z = 0.34 + earLag + earTwitchR;
-    j.earL.rotation.z = -0.34 - earLag - earTwitchL;
+    j.earR.rotation.z = 0.34 + earLag + earTwitchR + earDroop;
+    j.earL.rotation.z = -0.34 - earLag - earTwitchL - earDroop;
 
     j.shoulderR.rotation.set(cur.shRX, cur.shRY, cur.shRZ);
     j.elbowR.rotation.set(cur.elRX, cur.elRY, cur.elRZ + pokeWaveBoost);
@@ -320,22 +424,21 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
     j.bambooPivot.rotation.set(cur.bambooRotX, cur.bambooRotY, cur.bambooRotZ);
 
     j.mouthPivot.scale.set(cur.mouthScaleX, cur.mouthScaleY, 1.0);
+    j.sadMouthPivot.scale.set(1.0, cur.sadMouthScaleY, 1.0);
     j.tonguePivot.position.y = -0.095 + cur.tongueY;
     j.noseGroup.scale.y = cur.noseScaleY;
+    j.blushMat.opacity = cur.blushOpacity;
 
     j.tailPivot.rotation.set(cur.tailRotX, cur.tailRotY, 0);
 
-    // Floating eyebrows
     j.browR.position.y = j.browR.userData.basePos.y + cur.browRY;
     j.browL.position.y = j.browL.userData.basePos.y + cur.browLY;
     j.browR.rotation.z = j.browR.userData.baseRotZ + cur.browRR;
     j.browL.rotation.z = j.browL.userData.baseRotZ + cur.browLR;
 
-    // Glossy eyes gaze tracking + natural 3D eyelid blinking
-    const gazeYaw = pointerSmoothed.x * 0.22;
-    const gazePitch = -pointerSmoothed.y * 0.14;
+    const gazeYaw = pointerSmoothed.x * 0.2;
+    const gazePitch = -pointerSmoothed.y * 0.12;
     const effectiveOpen = Math.max(0.0, Math.min(1.0, cur.eyeScaleOpen * (1 - blinkAmount)));
-    // Closed = 0.12, Wide open = -1.52 (clear vivid burgundy iris!)
     const upperAngle = THREE.MathUtils.lerp(0.12, -1.52, effectiveOpen);
     const lowerAngle = THREE.MathUtils.lerp(-0.1, 1.48, Math.min(1, effectiveOpen + 0.15));
 
@@ -346,17 +449,24 @@ export function createPandaAnimator({ panda, sharedFurUniforms }) {
       eye.lowerLidPivot.rotation.x = lowerAngle;
     });
 
-    // Organic breeze sway on bamboo leaf twigs!
-    for (const twig of twigs) {
-      const ph = twig.userData.phase;
-      twig.rotation.z = twig.userData.baseRotZ + Math.sin(elapsed * 2.1 + ph) * 0.065;
-      twig.rotation.x = twig.userData.baseRotX + Math.cos(elapsed * 1.6 + ph) * 0.04;
+    // Subtle sway on bamboo twigs when bamboo is visible
+    if (j.bambooPivot.visible) {
+      for (const twig of twigs) {
+        const ph = twig.userData.phase;
+        twig.rotation.z = twig.userData.baseRotZ + Math.sin(elapsed * 2.1 + ph) * 0.065;
+        twig.rotation.x = twig.userData.baseRotX + Math.cos(elapsed * 1.6 + ph) * 0.04;
+      }
     }
 
-    // Feed subtle sway inertia into shell-fur shader so fur tips ripple alive!
+    // Update 3D props & FX (tears, sweat, bulb, confetti, stars, hearts)
+    if (fxManager) {
+      fxManager.update(elapsed, mode);
+    }
+
+    // Feed lively sway into shell-fur tips
     sharedFurUniforms.uSway.value.set(
-      Math.sin(elapsed * 1.8) * 0.35 + (mode === 'happy' ? Math.sin(elapsed * 5.2) * 0.9 : 0),
-      mode === 'happy' ? Math.cos(elapsed * 5.2) * 0.5 : 0,
+      Math.sin(elapsed * 1.8) * 0.35 + (mode === 'legend' || mode === 'excellent' ? Math.sin(elapsed * 6.0) * 1.0 : 0),
+      mode === 'legend' ? Math.cos(elapsed * 6.0) * 0.6 : 0,
       Math.cos(elapsed * 1.5) * 0.28
     );
   };
