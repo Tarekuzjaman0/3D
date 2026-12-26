@@ -1,8 +1,5 @@
 import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 
-/**
- * Triggers a clean browser download for a Blob.
- */
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -36,10 +33,9 @@ export async function exportPngSticker({
   const origFog = scene.fog;
 
   try {
-    // Frame panda tightly & cleanly in a 1:1 square sticker shot!
     camera.aspect = 1;
-    camera.position.set(0.08, 1.34, 5.15);
-    controls.target.set(0, 1.06, 0);
+    camera.position.set(0.08, 1.38, 5.65);
+    controls.target.set(0, 1.08, 0);
     camera.updateProjectionMatrix();
     controls.update();
 
@@ -75,8 +71,7 @@ export async function exportPngSticker({
 }
 
 /**
- * Exports a smooth looping animated .GIF sticker directly in the browser using gifenc!
- * Zero server, zero external CDN — ideal for dropping directly into EdTech mobile/web apps!
+ * Exports a silky 16fps looping animated .GIF sticker directly in the browser using gifenc!
  */
 export async function exportAnimatedGif({
   renderer,
@@ -84,15 +79,15 @@ export async function exportAnimatedGif({
   camera,
   controls,
   stepAnimation,
-  size = 380,
-  fps = 12,
+  size = 420,
+  fps = 16,
   durationSec = 2.0,
   transparent = false,
   bgColorHex = '#ffffff',
   filename = 'panda-reaction.gif',
   onProgress = () => {},
 }) {
-  const totalFrames = Math.max(8, Math.round(fps * durationSec));
+  const totalFrames = Math.max(12, Math.round(fps * durationSec));
   const dt = 1 / fps;
   const delayMs = Math.round(1000 / fps);
 
@@ -112,7 +107,7 @@ export async function exportAnimatedGif({
 
   try {
     camera.aspect = 1;
-    camera.position.set(0.08, 1.36, 5.55);
+    camera.position.set(0.08, 1.38, 5.65);
     controls.target.set(0, 1.08, 0);
     camera.updateProjectionMatrix();
     controls.update();
@@ -126,8 +121,8 @@ export async function exportAnimatedGif({
     renderer.setPixelRatio(1);
     renderer.setSize(size, size, false);
 
-    // Warm up a few frames so pose settles cleanly before recording loop
-    for (let w = 0; w < 6; w++) {
+    // Warm up physics slightly before loop capture
+    for (let w = 0; w < 8; w++) {
       stepAnimation(dt);
     }
 
@@ -148,7 +143,6 @@ export async function exportAnimatedGif({
       const data = imageData.data;
 
       if (transparent) {
-        // Reserve palette index for transparency cleanly via rgba4444 quantization
         const palette = quantize(data, 256, { format: 'rgba4444', oneBitAlpha: true });
         const index = applyPalette(data, palette, 'rgba4444');
         const transparentIndex = palette.findIndex((p) => p[3] < 128);
@@ -171,7 +165,6 @@ export async function exportAnimatedGif({
       }
 
       onProgress((i + 1) / totalFrames);
-      // Yield to browser UI so progress bar paints smoothly!
       if (i % 2 === 0) await new Promise((r) => setTimeout(r, 0));
     }
 
@@ -184,6 +177,84 @@ export async function exportAnimatedGif({
     scene.background = origBg;
     scene.fog = origFog;
     renderer.setClearAlpha(origBg ? 1 : 0);
+    renderer.setPixelRatio(origPR);
+    renderer.setSize(origW, origH, false);
+    camera.aspect = origAspect;
+    camera.position.copy(origPos);
+    controls.target.copy(origTarget);
+    camera.updateProjectionMatrix();
+    controls.update();
+    renderer.render(scene, camera);
+  }
+}
+
+/**
+ * Exports a crystal-clear 30fps .WebM loop video (zero 256-color banding, ideal for modern apps!).
+ */
+export async function exportWebmVideo({
+  renderer,
+  scene,
+  camera,
+  controls,
+  stepAnimation,
+  size = 640,
+  fps = 30,
+  durationSec = 2.4,
+  filename = 'panda-reaction.webm',
+  onProgress = () => {},
+}) {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('MediaRecorder is not supported in this browser.');
+  }
+
+  const totalFrames = Math.round(fps * durationSec);
+  const dt = 1 / fps;
+
+  const origW = renderer.domElement.width / (renderer.getPixelRatio() || 1);
+  const origH = renderer.domElement.height / (renderer.getPixelRatio() || 1);
+  const origPR = renderer.getPixelRatio();
+  const origAspect = camera.aspect;
+  const origPos = camera.position.clone();
+  const origTarget = controls.target.clone();
+
+  try {
+    camera.aspect = 1;
+    camera.position.set(0.08, 1.38, 5.65);
+    controls.target.set(0, 1.08, 0);
+    camera.updateProjectionMatrix();
+    controls.update();
+
+    renderer.setPixelRatio(1);
+    renderer.setSize(size, size, false);
+
+    const stream = renderer.domElement.captureStream(fps);
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 2_600_000 });
+    const chunks = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+
+    const done = new Promise((resolve) => {
+      recorder.onstop = () => resolve();
+    });
+
+    recorder.start();
+    for (let i = 0; i < totalFrames; i++) {
+      stepAnimation(dt);
+      renderer.render(scene, camera);
+      onProgress((i + 1) / totalFrames);
+      await new Promise((r) => setTimeout(r, Math.round(1000 / fps)));
+    }
+    recorder.stop();
+    await done;
+
+    const blob = new Blob(chunks, { type: mimeType });
+    downloadBlob(blob, filename);
+    return { sizeBytes: blob.size, frames: totalFrames };
+  } finally {
     renderer.setPixelRatio(origPR);
     renderer.setSize(origW, origH, false);
     camera.aspect = origAspect;

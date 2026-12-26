@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   createFurPatternTexture,
+  createFleeceTexture,
+  createRibbedKnitTexture,
+  createSoftBlushTexture,
   createEyeIrisTexture,
   createPebbleBumpTexture,
   createBambooTextures,
@@ -15,7 +18,7 @@ import { createPandaRig } from './pandaModel.js';
 import { createEnvironmentManager } from './environment.js';
 import { createReactionFXManager } from './props.js';
 import { createPandaAnimator } from './animator.js';
-import { exportAnimatedGif, exportPngSticker } from './gifExporter.js';
+import { exportAnimatedGif, exportWebmVideo, exportPngSticker } from './gifExporter.js';
 
 const canvas = document.getElementById('scene-canvas');
 const loader = document.getElementById('loader');
@@ -27,23 +30,26 @@ const exportToast = document.getElementById('export-toast');
 const exportToastText = document.getElementById('export-toast-text');
 const exportProgressFill = document.getElementById('export-progress-fill');
 const btnExportGif = document.getElementById('btn-export-gif');
+const btnExportWebm = document.getElementById('btn-export-webm');
 const btnExportPng = document.getElementById('btn-export-png');
 const autoRotateBtn = document.getElementById('btn-autorotate');
+const wardrobeDrawer = document.getElementById('wardrobe-drawer');
+const btnWardrobeToggle = document.getElementById('btn-wardrobe-toggle');
+const btnDrawerClose = document.getElementById('btn-drawer-close');
 
 const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 const toBn = (num) => String(num).replace(/\d/g, (d) => bnDigits[d]);
 
-// Chorcha-style student exam result metadata mapped to each reaction state!
 const reactionMeta = {
-  legend: { label: 'সেরা!', badge: '৯৫%', msg: 'অসাধারণ! তুমি আজকের চ্যাম্পিয়ন!', score: 95 },
-  excellent: { label: 'খুশি', badge: '৮২%', msg: 'দারুণ রেজাল্ট! খুব খুশি হয়েছি!', score: 82 },
-  good: { label: 'ভালো', badge: '৬৮%', msg: 'ভালো করেছ! এভাবেই এগিয়ে যাও!', score: 68 },
-  average: { label: 'চেষ্টা', badge: '৫২%', msg: 'চেষ্টা চালিয়ে যাও, পরের বার আরও ভালো!', score: 52 },
-  worried: { label: 'চিন্তিত', badge: '৩৭%', msg: 'একটু খারাপ হয়েছে, কিন্তু হতাশ হয়ো না!', score: 37 },
-  cry: { label: 'কান্না', badge: '১৮%', msg: 'মন খারাপ করো না, একসাথে আবার পড়ব!', score: 18 },
-  love: { label: 'ভালোবাসা', badge: 'স্ট্রিক', msg: 'অসাধারণ ধারাবাহিকতা! ভালোবাসা!', score: null },
-  study: { label: 'পড়াশোনা', badge: 'প্রস্তুতি', msg: 'চলো আজ নতুন কিছু শিখি!', score: null },
-  bamboo: { label: 'বাঁশ', badge: 'মাসকট', msg: 'হ্যালো বন্ধু! আমি তোমার পান্ডা!', score: null },
+  legend: { badge: '৯৫%', msg: 'অসাধারণ! তুমি আজকের চ্যাম্পিয়ন!', score: 95 },
+  excellent: { badge: '৮২%', msg: 'দারুণ রেজাল্ট! খুব খুশি হয়েছি!', score: 82 },
+  good: { badge: '৬৮%', msg: 'ভালো করেছ! এভাবেই এগিয়ে যাও!', score: 68 },
+  average: { badge: '৫২%', msg: 'চেষ্টা চালিয়ে যাও, পরের বার আরও ভালো!', score: 52 },
+  worried: { badge: '৩৭%', msg: 'একটু খারাপ হয়েছে, কিন্তু হতাশ হয়ো না!', score: 37 },
+  cry: { badge: '১৮%', msg: 'মন খারাপ করো না, একসাথে আবার পড়ব!', score: 18 },
+  love: { badge: 'স্ট্রিক', msg: 'অসাধারণ ধারাবাহিকতা! ভালোবাসা!', score: null },
+  study: { badge: 'প্রস্তুতি', msg: 'চলো আজ নতুন কিছু শিখি!', score: null },
+  bamboo: { badge: 'মাসকট', msg: 'হ্যালো বন্ধু! আমি তোমার পান্ডা!', score: null },
 };
 
 function scoreToReaction(score) {
@@ -66,24 +72,19 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(
-  34,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  60
-);
-camera.position.set(0.12, 1.38, 5.75);
+const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 60);
+camera.position.set(0.14, 1.42, 5.75);
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.065;
-controls.target.set(0, 1.06, 0);
+controls.target.set(0, 1.05, 0);
 controls.minDistance = 1.8;
 controls.maxDistance = 10.0;
 controls.maxPolarAngle = Math.PI * 0.495;
@@ -93,6 +94,9 @@ controls.update();
 
 const textures = {
   furPattern: createFurPatternTexture(256),
+  fleece: createFleeceTexture(256),
+  ribbedKnit: createRibbedKnitTexture(128),
+  softBlush: createSoftBlushTexture(128),
   eyeIris: createEyeIrisTexture(),
   pebbleBump: createPebbleBumpTexture(256),
   bamboo: createBambooTextures(),
@@ -103,22 +107,12 @@ const textures = {
 
 const sharedFurUniforms = createSharedFurUniforms(textures.furPattern);
 
-const envManager = createEnvironmentManager({
-  scene,
-  renderer,
-  sharedFurUniforms,
-  textures,
-});
+const envManager = createEnvironmentManager({ scene, renderer, sharedFurUniforms, textures });
 
 const panda = createPandaRig({ sharedFurUniforms, textures });
 scene.add(panda.root);
 
-// Dynamic 3D reaction FX (tears, sweat, bulb, confetti, stars, hearts!)
-const fxManager = createReactionFXManager({
-  scene,
-  headPivot: panda.joints.headPivot,
-});
-
+const fxManager = createReactionFXManager({ scene, headPivot: panda.joints.headPivot });
 const animator = createPandaAnimator({ panda, sharedFurUniforms, fxManager });
 
 function setActiveReaction(mode, explicitScore = null) {
@@ -144,151 +138,187 @@ function setActiveReaction(mode, explicitScore = null) {
   statusText.textContent = meta.msg;
 }
 
-// Initialize on Champion Victory pose (no bamboo — pure Chorcha-style sticker!)
 setActiveReaction('legend', 95);
 
-// Score slider interaction
-scoreSlider.addEventListener('input', () => {
-  const val = Number(scoreSlider.value);
-  const mode = scoreToReaction(val);
-  setActiveReaction(mode, val);
+// Slide-out Wardrobe Drawer toggle
+const setDrawerOpen = (open) => {
+  wardrobeDrawer.classList.toggle('open', open);
+  btnWardrobeToggle.setAttribute('aria-expanded', String(open));
+};
+btnWardrobeToggle.addEventListener('click', () => {
+  setDrawerOpen(!wardrobeDrawer.classList.contains('open'));
 });
+btnDrawerClose.addEventListener('click', () => setDrawerOpen(false));
 
-// Reaction mood pills
-document.querySelectorAll('#anim-group .dock-btn').forEach((btn) => {
+// Outfit selector
+document.querySelectorAll('#outfit-group .chip-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    setActiveReaction(btn.dataset.anim, null);
+    document.querySelectorAll('#outfit-group .chip-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    panda.wardrobe.setOutfit(btn.dataset.outfit, animator.getMode());
   });
 });
 
-// Background switcher
+// Outfit color swatches
+document.querySelectorAll('#color-group .swatch').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#color-group .swatch').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    panda.wardrobe.setColor(btn.dataset.color);
+  });
+});
+
+// Mix-and-match accessories toggle
+document.querySelectorAll('#acc-group .chip-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = !btn.classList.contains('active');
+    btn.classList.toggle('active', next);
+    panda.wardrobe.setAccessory(btn.dataset.acc, next, animator.getMode());
+  });
+});
+
+// Score slider & reaction pills
+scoreSlider.addEventListener('input', () => {
+  const val = Number(scoreSlider.value);
+  setActiveReaction(scoreToReaction(val), val);
+});
+
+document.querySelectorAll('#anim-group .dock-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setActiveReaction(btn.dataset.anim, null));
+});
+
 const envBgColors = {
   white: '#ffffff',
   studio: '#efe4d6',
   forest: '#86ab85',
-  sunset: '#c97157',
   transparent: null,
 };
 
-document.querySelectorAll('#env-group .pill-btn').forEach((btn) => {
+document.querySelectorAll('#env-group .chip-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#env-group .pill-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('#env-group .chip-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     envManager.applyEnvironment(btn.dataset.env);
   });
 });
 
-// Auto-rotate toggle
 autoRotateBtn.addEventListener('click', () => {
   controls.autoRotate = !controls.autoRotate;
   autoRotateBtn.classList.toggle('active', controls.autoRotate);
   autoRotateBtn.setAttribute('aria-pressed', String(controls.autoRotate));
 });
 
-// Pointer gaze tracking + click-to-pet reaction
+// Pointer gaze tracking + poke interaction
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
 
 window.addEventListener('pointermove', (e) => {
-  const nx = (e.clientX / window.innerWidth) * 2 - 1;
-  const ny = -(e.clientY / window.innerHeight) * 2 + 1;
-  animator.setPointer(nx, ny);
+  animator.setPointer((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
 });
-
 canvas.addEventListener('pointerdown', (e) => {
   downPos.x = e.clientX;
   downPos.y = e.clientY;
 });
-
 canvas.addEventListener('pointerup', (e) => {
   if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
   pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNDC, camera);
-  const hits = raycaster.intersectObjects(panda.interactiveMeshes, false);
-  if (hits.length > 0) {
+  if (raycaster.intersectObjects(panda.interactiveMeshes, false).length > 0) {
     animator.triggerPoke();
   }
 });
 
-// --- Export Animated .GIF & .PNG Sticker ---
+// --- Multi-Format Exporters (GIF / WebM / PNG) ---
 let isExporting = false;
+const setExportBusy = (busy) => {
+  isExporting = busy;
+  btnExportGif.disabled = busy;
+  btnExportWebm.disabled = busy;
+  btnExportPng.disabled = busy;
+};
 
 function showToast(text, pct = 0) {
   exportToast.classList.remove('hidden');
   exportToastText.textContent = text;
   exportProgressFill.style.width = `${Math.round(pct * 100)}%`;
 }
-
-function hideToast(delay = 1400) {
+function hideToast(delay = 1600) {
   setTimeout(() => exportToast.classList.add('hidden'), delay);
 }
 
 btnExportGif.addEventListener('click', async () => {
   if (isExporting) return;
-  isExporting = true;
-  btnExportGif.disabled = true;
-  btnExportPng.disabled = true;
-
+  setExportBusy(true);
   const mode = animator.getMode();
+  const outfit = panda.wardrobe.getOutfit();
   const envMode = envManager.getMode();
-  const isTransparent = envMode === 'transparent';
-  const bgColorHex = envBgColors[envMode] || '#ffffff';
-
-  showToast(`GIF তৈরি হচ্ছে… ০%`, 0.02);
-
   try {
+    showToast('GIF তৈরি হচ্ছে… ০%', 0.02);
     const res = await exportAnimatedGif({
-      renderer,
-      scene,
-      camera,
-      controls,
+      renderer, scene, camera, controls,
       stepAnimation: (dt) => {
         animator.update(dt);
         envManager.update(sharedFurUniforms.uTime.value, dt);
       },
-      size: 380,
-      fps: 12,
-      durationSec: 2.0,
-      transparent: isTransparent,
-      bgColorHex,
-      filename: `panda-${mode}.gif`,
-      onProgress: (p) => {
-        showToast(`GIF তৈরি হচ্ছে… ${toBn(Math.round(p * 100))}%`, p);
-      },
+      size: 400, fps: 15, durationSec: 2.0,
+      transparent: envMode === 'transparent',
+      bgColorHex: envBgColors[envMode] || '#ffffff',
+      filename: `panda-${outfit}-${mode}.gif`,
+      onProgress: (p) => showToast(`GIF তৈরি হচ্ছে… ${toBn(Math.round(p * 100))}%`, p),
     });
-    const kb = Math.round(res.sizeBytes / 1024);
-    showToast(`ডাউনলোড সম্পন্ন! (${toBn(kb)} KB)`, 1);
+    showToast(`GIF ডাউনলোড সম্পন্ন! (${toBn(Math.round(res.sizeBytes / 1024))} KB)`, 1);
     hideToast(2200);
   } catch (err) {
     console.error('GIF export failed:', err);
     showToast('GIF তৈরিতে সমস্যা হয়েছে', 0);
+    hideToast(2000);
+  } finally {
+    setExportBusy(false);
+  }
+});
+
+btnExportWebm.addEventListener('click', async () => {
+  if (isExporting) return;
+  setExportBusy(true);
+  const mode = animator.getMode();
+  const outfit = panda.wardrobe.getOutfit();
+  try {
+    showToast('HD WebM ভিডিও তৈরি হচ্ছে…', 0.04);
+    const res = await exportWebmVideo({
+      renderer, scene, camera, controls,
+      stepAnimation: (dt) => {
+        animator.update(dt);
+        envManager.update(sharedFurUniforms.uTime.value, dt);
+      },
+      size: 640, fps: 30, durationSec: 2.2,
+      filename: `panda-${outfit}-${mode}.webm`,
+      onProgress: (p) => showToast(`WebM তৈরি হচ্ছে… ${toBn(Math.round(p * 100))}%`, p),
+    });
+    showToast(`WebM ডাউনলোড সম্পন্ন! (${toBn(Math.round(res.sizeBytes / 1024))} KB)`, 1);
+    hideToast(2200);
+  } catch (err) {
+    console.error('WebM export failed:', err);
+    showToast('এই ব্রাউজারে WebM সাপোর্টেড নয়', 0);
     hideToast(2200);
   } finally {
-    isExporting = false;
-    btnExportGif.disabled = false;
-    btnExportPng.disabled = false;
+    setExportBusy(false);
   }
 });
 
 btnExportPng.addEventListener('click', async () => {
   if (isExporting) return;
-  isExporting = true;
-  btnExportPng.disabled = true;
+  setExportBusy(true);
   const mode = animator.getMode();
-  const isTransparent = envManager.getMode() === 'transparent';
-
+  const outfit = panda.wardrobe.getOutfit();
   try {
-    showToast('PNG স্টিকার তৈরি হচ্ছে…', 0.65);
+    showToast('PNG স্টিকার তৈরি হচ্ছে…', 0.7);
     await exportPngSticker({
-      renderer,
-      scene,
-      camera,
-      controls,
+      renderer, scene, camera, controls,
       size: 1024,
-      transparent: isTransparent,
-      filename: `panda-${mode}.png`,
+      transparent: envManager.getMode() === 'transparent',
+      filename: `panda-${outfit}-${mode}.png`,
     });
     showToast('PNG ডাউনলোড সম্পন্ন!', 1);
     hideToast(1600);
@@ -297,8 +327,7 @@ btnExportPng.addEventListener('click', async () => {
     showToast('PNG তৈরিতে সমস্যা হয়েছে', 0);
     hideToast(1800);
   } finally {
-    isExporting = false;
-    btnExportPng.disabled = false;
+    setExportBusy(false);
   }
 });
 
@@ -311,17 +340,18 @@ window.addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 });
 
-// Clean debug hook for visual inspection
 window.__pandaDebug = {
   setMode: (m) => setActiveReaction(m, null),
-  setScore: (s) => {
-    scoreSlider.value = s;
-    setActiveReaction(scoreToReaction(s), s);
+  setOutfit: (o) => {
+    panda.wardrobe.setOutfit(o, animator.getMode());
+    document.querySelectorAll('#outfit-group .chip-btn').forEach((b) => b.classList.toggle('active', b.dataset.outfit === o));
   },
-  setEnv: (e) => {
-    envManager.applyEnvironment(e);
-    document.querySelectorAll('#env-group .pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.env === e));
+  setColor: (c) => {
+    panda.wardrobe.setColor(c);
+    document.querySelectorAll('#color-group .swatch').forEach((b) => b.classList.toggle('active', b.dataset.color === c));
   },
+  toggleDrawer: (open) => setDrawerOpen(open),
+  setAcc: (a, v) => panda.wardrobe.setAccessory(a, v, animator.getMode()),
 };
 
 const clock = new THREE.Clock();
@@ -329,14 +359,11 @@ let firstFrame = true;
 
 function animate() {
   requestAnimationFrame(animate);
-  if (isExporting) return; // GIF exporter drives deterministic frames!
+  if (isExporting) return;
 
   const dt = Math.min(clock.getDelta(), 0.05);
-  const elapsed = clock.elapsedTime;
-
   animator.update(dt);
-  envManager.update(elapsed, dt);
-
+  envManager.update(clock.elapsedTime, dt);
   controls.update();
   renderer.render(scene, camera);
 
